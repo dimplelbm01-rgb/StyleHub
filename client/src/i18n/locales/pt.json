@@ -1,0 +1,13 @@
+{
+  "common": {
+    "search": "Pesquisar",
+    "loading": "Carregando...",
+    "language": "Idioma"
+  },
+  "nav": {
+    "home": "Início",
+    "shop": "Loja",
+    "products": "Produtos",
+    "cart": "Carrinho"
+  }
+}

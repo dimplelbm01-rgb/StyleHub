@@ -1,0 +1,927 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 0 0% 100%;
+  --foreground: 20 14.3% 4.1%;
+  --muted: 60 4.8% 95.9%;
+  --muted-foreground: 25 5.3% 44.7%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 20 14.3% 4.1%;
+  --card: 0 0% 100%;
+  --card-foreground: 20 14.3% 4.1%;
+  --border: 20 5.9% 90%;
+  --input: 20 5.9% 90%;
+  --primary: 347 91% 57%;
+  /* This will be dynamically updated by the theme context */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 199 76% 81%;
+  --secondary-foreground: 199 76% 30%;
+  --accent: 141 66% 87%;
+  --accent-foreground: 141 66% 36%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 60 9.1% 97.8%;
+  --ring: var(--primary);
+  /* Use primary color for ring */
+  --radius: 0.5rem;
+
+  /* Font Family Variables */
+  --font-primary: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-secondary: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Source Code Pro', monospace;
+  --font-fallback: system-ui, -apple-system, sans-serif;
+
+  /* Professional Color System */
+  --primary-blue: #0066CC;
+  --primary-blue-light: #1A75D9;
+  --primary-blue-dark: #0052A3;
+
+  /* Neutral Colors */
+  --gray-50: #F8FAFC;
+  --gray-100: #F1F5F9;
+  --gray-200: #E2E8F0;
+  --gray-300: #CBD5E1;
+  --gray-400: #94A3B8;
+  --gray-500: #64748B;
+  --gray-600: #475569;
+  --gray-700: #334155;
+  --gray-800: #1E293B;
+  --gray-900: #0F172A;
+
+  /* Text Colors */
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-tertiary: #94A3B8;
+  --text-disabled: #CBD5E1;
+
+  /* Status Colors */
+  --success: #10B981;
+  --warning: #F59E0B;
+  --error: #EF4444;
+  --info: #3B82F6;
+
+  /* Background Colors */
+  --bg-primary: #FFFFFF;
+  --bg-secondary: #F8FAFC;
+  --bg-tertiary: #F1F5F9;
+  --bg-hover: #F1F5F9;
+
+  /* Spacing System */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+
+  /* Chart colors - These will adjust based on primary color */
+  --chart-1: var(--primary);
+  --chart-2: 199 76% 81%;
+  --chart-3: 141 66% 87%;
+  --chart-4: 45 93% 90%;
+  --chart-5: 270 76% 94%;
+
+  /* Sidebar colors */
+  --sidebar-background: 240 10% 3.9%;
+  --sidebar-foreground: 0 0% 98%;
+  --sidebar-primary: var(--primary);
+  /* Use primary color */
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 141 66% 87%;
+  --sidebar-accent-foreground: 141 66% 36%;
+  --sidebar-border: 240 3.7% 15.9%;
+  --sidebar-ring: var(--primary);
+  --dashboardbackground: 204, 66%, 96%;
+  --dashboardcard: 0 0% 100%
+    /* Use primary color for ring */
+}
+
+/* Enhanced Mega Menu Styles */
+.mega-menu {
+  max-height: 80vh;
+  overflow-y: auto;
+  transition: all 0.3s ease-in-out;
+}
+
+.mega-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+.mega-menu::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+.mega-menu::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+
+.mega-menu::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
+/* Category hover effects */
+.category-item:hover .mega-menu {
+  animation: fadeInDown 0.3s ease-out;
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Sub-detail category dropdown positioning */
+.z-60 {
+  z-index: 60;
+}
+
+/* Ensure mega menu appears above other content */
+.category-item .mega-menu {
+  box-shadow: 0 10px 25px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+}
+
+/* Responsive mega menu adjustments */
+@media (max-width: 768px) {
+  .mega-menu {
+    max-height: 60vh;
+  }
+}
+
+.dark {
+  --background: 240 10% 3.9%;
+  --foreground: 0 0% 98%;
+  --muted: 240 3.7% 15.9%;
+  --muted-foreground: 240 5% 64.9%;
+  --popover: 240 10% 3.9%;
+  --popover-foreground: 0 0% 98%;
+  --card: 240 10% 3.9%;
+  --card-foreground: 0 0% 98%;
+  --border: 240 3.7% 15.9%;
+  --input: 240 3.7% 15.9%;
+  --primary: 347 91% 57%;
+  /* This will be dynamically updated by the theme context */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 199 76% 81%;
+  --secondary-foreground: 199 76% 30%;
+  --accent: 141 66% 87%;
+  --accent-foreground: 141 66% 36%;
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 0 0% 98%;
+  --ring: var(--primary);
+  /* Use primary color for ring */
+
+  /* Chart colors for dark mode */
+  --chart-1: var(--primary);
+  --chart-2: 199 76% 81%;
+  --chart-3: 141 66% 87%;
+  --chart-4: 45 93% 90%;
+  --chart-5: 270 76% 94%;
+  --dashboardbackground: 217 33% 17%;
+  --dashboardcard: 217 33% 17%;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply antialiased bg-background text-foreground;
+    font-family: var(--font-primary);
+    font-size: 14px; /* Body Default */
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  /* Typography Scale - Headers with Professional Line Heights */
+  h1 {
+    @apply font-semibold;
+    font-size: 24px; /* 1.5rem */
+    font-weight: 600;
+    line-height: 1.2; /* tight for headlines */
+  }
+
+  h2 {
+    @apply font-semibold;
+    font-size: 20px; /* 1.25rem */
+    font-weight: 600;
+    line-height: 1.2; /* tight for headlines */
+  }
+
+  h3 {
+    @apply font-medium;
+    font-size: 18px; /* 1.125rem */
+    font-weight: 500;
+    line-height: 1.2; /* tight for headlines */
+  }
+
+  h4 {
+    @apply font-medium;
+    font-size: 16px; /* 1rem */
+    font-weight: 500;
+    line-height: 1.4; /* comfortable for body text */
+  }
+
+  h5 {
+    @apply font-medium;
+    font-size: 14px; /* 0.875rem */
+    font-weight: 500;
+    line-height: 1.2; /* tight for labels */
+  }
+
+  h6 {
+    @apply font-medium;
+    font-size: 13px; /* 0.8125rem */
+    font-weight: 500;
+    line-height: 1.2; /* tight for labels */
+  }
+
+  button {
+    @apply transition-all duration-300 ease-in-out;
+    line-height: 1.0; /* tight for buttons */
+  }
+}
+
+@layer components {
+  .container {
+    @apply px-4 mx-auto;
+  }
+
+  .product-card {
+    @apply transition-all duration-300 hover:-translate-y-1 hover:shadow-lg;
+  }
+
+  .mega-menu {
+    @apply hidden absolute top-full left-0 w-full z-50;
+  }
+
+  .category-item:hover .mega-menu {
+    @apply block;
+  }
+
+  .sidebar-item {
+    @apply px-3 py-2 rounded-lg transition-colors;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .sidebar-item:hover {
+    @apply bg-gray-100 dark:bg-gray-800;
+  }
+
+  .sidebar-item.active {
+    @apply bg-primary text-primary-foreground;
+  }
+
+  /* Typography Components with Professional Line Heights */
+  .text-body-large {
+    font-size: 16px; /* 1rem */
+    font-weight: 400;
+    line-height: 1.4; /* comfortable for body text */
+  }
+
+  .text-body-default {
+    font-size: 14px; /* 0.875rem */
+    font-weight: 400;
+    line-height: 1.4; /* comfortable for body text */
+  }
+
+  .text-body-small {
+    font-size: 13px; /* 0.8125rem */
+    font-weight: 400;
+    line-height: 1.4; /* comfortable for body text */
+  }
+
+  .text-body-tiny {
+    font-size: 12px; /* 0.75rem */
+    font-weight: 400;
+    line-height: 1.4; /* comfortable for body text */
+  }
+
+  .text-label {
+    font-size: 12px; /* 0.75rem */
+    font-weight: 500;
+    line-height: 1.2; /* tight for labels */
+  }
+
+  .text-table-header {
+    font-size: 12px; /* 0.75rem */
+    font-weight: 600;
+    line-height: 1.2; /* tight for labels */
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .text-table-data {
+    font-size: 13px; /* 0.8125rem */
+    font-weight: 400;
+    line-height: 1.3; /* compact for table data */
+  }
+
+  .text-button {
+    font-size: 14px; /* 0.875rem */
+    font-weight: 500;
+    line-height: 1.0; /* tight for buttons */
+  }
+
+  .text-input {
+    font-size: 14px; /* 0.875rem */
+    font-weight: 400;
+    line-height: 1.4; /* comfortable for body text */
+  }
+
+  .text-metric {
+    font-size: 16px; /* 1rem */
+    font-weight: 600;
+    line-height: 1.2; /* tight for headlines */
+  }
+
+  .text-metric-large {
+    font-size: 20px; /* 1.25rem */
+    font-weight: 700;
+    line-height: 1.2; /* tight for headlines */
+  }
+
+  .text-metric-small {
+    font-size: 14px; /* 0.875rem */
+    font-weight: 600;
+    line-height: 1.2; /* tight for headlines */
+  }
+
+  .text-code {
+    font-family: var(--font-mono);
+    font-size: 13px; /* 0.8125rem */
+    font-weight: 400;
+    line-height: 1.4; /* comfortable for body text */
+  }
+
+  /* Admin Panel Specific Styles with Professional Design System */
+  .admin-page-title {
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.2; /* tight for headlines */
+    font-family: var(--font-primary);
+    color: var(--text-primary);
+  }
+
+  .admin-section-header {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.2; /* tight for headlines */
+    font-family: var(--font-primary);
+    color: var(--text-primary);
+  }
+
+  .admin-card-title {
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4; /* comfortable for body text */
+    font-family: var(--font-primary);
+    color: var(--text-primary);
+  }
+
+  .admin-button {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.0; /* tight for buttons */
+    font-family: var(--font-primary);
+    padding: var(--space-2) var(--space-4); /* 8px 16px */
+  }
+
+  .admin-input {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4; /* comfortable for body text */
+    font-family: var(--font-primary);
+    padding: var(--space-2) var(--space-3); /* 8px 12px */
+  }
+
+  .admin-label {
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.2; /* tight for labels */
+    font-family: var(--font-primary);
+    color: var(--text-secondary);
+  }
+
+  /* Admin Card Styles */
+  .admin-card {
+    padding: var(--space-4); /* 16px */
+    background-color: var(--bg-primary);
+    border: 1px solid var(--gray-200);
+    margin-bottom: var(--space-6); /* 24px */
+  }
+
+  .admin-card-content {
+    gap: var(--space-4); /* 16px */
+  }
+
+  /* Admin Section Spacing */
+  .admin-section {
+    margin-bottom: var(--space-6); /* 24px */
+  }
+
+  .admin-page-content {
+    padding: var(--space-6); /* 24px */
+  }
+
+  /* FORM CONTROLS & INPUTS */
+  .form-input {
+    width: 100%;
+    padding: var(--space-2) var(--space-3); /* 8px 12px */
+    border: 1px solid var(--gray-200);
+    border-radius: 6px;
+    font-size: 14px;
+    color: var(--gray-700);
+    background: var(--bg-primary);
+    transition: border-color 0.15s ease;
+    height: 36px;
+    font-family: var(--font-primary);
+    line-height: 1.4;
+  }
+
+  .form-input:focus {
+    outline: none;
+    border-color: var(--primary-blue);
+    box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
+  }
+
+  .form-input:disabled {
+    background-color: var(--bg-tertiary);
+    color: var(--text-disabled);
+    cursor: not-allowed;
+  }
+
+  .form-input.error {
+    border-color: var(--error);
+  }
+
+  .form-input.error:focus {
+    border-color: var(--error);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+  }
+
+  .form-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: var(--space-1); /* 4px */
+    font-family: var(--font-primary);
+    line-height: 1.2;
+  }
+
+  .form-label.required::after {
+    content: " *";
+    color: var(--error);
+  }
+
+  .form-select {
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24'%3E%3Cpath stroke='%23374151' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 9l-7 7-7-7'/%3E%3C/svg%3E");
+    background-position: right var(--space-2) center;
+    background-repeat: no-repeat;
+    background-size: 16px;
+    padding-right: var(--space-8); /* 32px */
+  }
+
+  .form-textarea {
+    min-height: 80px;
+    resize: vertical;
+    padding: var(--space-3); /* 12px */
+  }
+
+  .form-error {
+    font-size: 12px;
+    color: var(--error);
+    margin-top: var(--space-1); /* 4px */
+    font-family: var(--font-primary);
+    line-height: 1.2;
+  }
+
+  .form-help {
+    font-size: 12px;
+    color: var(--text-tertiary);
+    margin-top: var(--space-1); /* 4px */
+    font-family: var(--font-primary);
+    line-height: 1.4;
+  }
+
+  /* Checkbox & Radio Buttons */
+  .form-checkbox {
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--gray-300);
+    border-radius: 3px;
+    margin-right: var(--space-2); /* 8px */
+    cursor: pointer;
+    position: relative;
+    appearance: none;
+    background: var(--bg-primary);
+    transition: all 0.15s ease;
+  }
+
+  .form-checkbox:checked {
+    background-color: var(--primary-blue);
+    border-color: var(--primary-blue);
+  }
+
+  .form-checkbox:checked::after {
+    content: "✓";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-size: 10px;
+    font-weight: bold;
+  }
+
+  .form-checkbox:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
+  }
+
+  .form-radio {
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--gray-300);
+    border-radius: 50%;
+    margin-right: var(--space-2); /* 8px */
+    cursor: pointer;
+    position: relative;
+    appearance: none;
+    background: var(--bg-primary);
+    transition: all 0.15s ease;
+  }
+
+  .form-radio:checked {
+    border-color: var(--primary-blue);
+  }
+
+  .form-radio:checked::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--primary-blue);
+  }
+
+  .form-radio:focus {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
+  }
+
+  /* Form Groups */
+  .form-group {
+    margin-bottom: var(--space-4); /* 16px */
+  }
+
+  .form-group-inline {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3); /* 12px */
+    margin-bottom: var(--space-4);
+  }
+
+  .form-checkbox-group,
+  .form-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2); /* 8px */
+  }
+
+  .form-checkbox-group.horizontal,
+  .form-radio-group.horizontal {
+    flex-direction: row;
+    gap: var(--space-4); /* 16px */
+  }
+
+  /* METRIC & KPI DISPLAY */
+  .metric-card {
+    background: var(--bg-primary);
+    border: 1px solid var(--gray-200);
+    border-radius: 8px;
+    padding: var(--space-4); /* 16px */
+    min-height: 100px;
+    transition: box-shadow 0.15s ease;
+  }
+
+  .metric-card:hover {
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  .metric-value {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.2;
+    margin-bottom: var(--space-1); /* 4px */
+    font-family: var(--font-primary);
+  }
+
+  .metric-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--gray-500);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: var(--space-2); /* 8px */
+    font-family: var(--font-primary);
+    line-height: 1.2;
+  }
+
+  .metric-change {
+    font-size: 12px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1); /* 4px */
+    font-family: var(--font-primary);
+    line-height: 1.2;
+  }
+
+  .metric-change.positive {
+    color: var(--success);
+  }
+
+  .metric-change.negative {
+    color: var(--error);
+  }
+
+  .metric-change.neutral {
+    color: var(--text-tertiary);
+  }
+
+  /* Large display metrics */
+  .metric-large .metric-value {
+    font-size: 28px;
+    font-weight: 800;
+  }
+
+  .metric-large .metric-card {
+    min-height: 120px;
+    padding: var(--space-5); /* 20px */
+  }
+
+  /* Compact metrics for dense dashboards */
+  .metric-compact {
+    padding: var(--space-3); /* 12px */
+    min-height: 80px;
+  }
+
+  .metric-compact .metric-value {
+    font-size: 18px;
+    margin-bottom: var(--space-1);
+  }
+
+  .metric-compact .metric-label {
+    font-size: 11px;
+    margin-bottom: var(--space-1);
+  }
+
+  .metric-compact .metric-change {
+    font-size: 11px;
+  }
+
+  /* Metric Card Variants */
+  .metric-card.primary {
+    border-color: var(--primary-blue);
+    background: linear-gradient(135deg, rgba(0, 102, 204, 0.03) 0%, rgba(0, 102, 204, 0.01) 100%);
+  }
+
+  .metric-card.success {
+    border-color: var(--success);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.03) 0%, rgba(16, 185, 129, 0.01) 100%);
+  }
+
+  .metric-card.warning {
+    border-color: var(--warning);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.03) 0%, rgba(245, 158, 11, 0.01) 100%);
+  }
+
+  .metric-card.error {
+    border-color: var(--error);
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.03) 0%, rgba(239, 68, 68, 0.01) 100%);
+  }
+
+  /* Address Card Mobile Styles */
+  @media (max-width: 640px) {
+    .address-card {
+      @apply p-3;
+    }
+
+    .address-card-content {
+      @apply space-x-2;
+    }
+
+    .address-card-title {
+      @apply text-sm;
+    }
+
+    .address-card-text {
+      @apply text-xs leading-relaxed;
+    }
+
+    .address-card-actions {
+      @apply space-x-1;
+    }
+
+    .address-card-badge {
+      @apply text-[10px] px-1.5 py-0.5;
+    }
+
+    .address-search-input {
+      @apply text-sm py-2.5;
+    }
+  }
+}
+
+
+.setting_icon {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+.size_icon {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+/* RTL Support */
+[dir="rtl"] {
+  direction: rtl;
+  text-align: right;
+}
+
+[dir="rtl"] .text-left {
+  text-align: right !important;
+}
+
+[dir="rtl"] .text-right {
+  text-align: left !important;
+}
+
+/* Flip margins and paddings for RTL */
+[dir="rtl"] .ml-2 {
+  margin-left: 0;
+  margin-right: 0.5rem;
+}
+
+[dir="rtl"] .mr-2 {
+  margin-right: 0;
+  margin-left: 0.5rem;
+}
+
+[dir="rtl"] .pl-4 {
+  padding-left: 0;
+  padding-right: 1rem;
+}
+
+[dir="rtl"] .pr-4 {
+  padding-right: 0;
+  padding-left: 1rem;
+}
+
+[dir="rtl"] .space-x-4 > :not([hidden]) ~ :not([hidden]) {
+  margin-left: 0;
+  margin-right: 1rem;
+}
+
+[dir="rtl"] .left-0 {
+  left: auto;
+  right: 0;
+}
+
+[dir="rtl"] .right-0 {
+  right: auto;
+  left: 0;
+}
+
+/* Form elements */
+[dir="rtl"] .form-checkbox,
+[dir="rtl"] .form-radio {
+  margin-right: 0;
+  margin-left: var(--space-2);
+}
+
+/* Icons and buttons */
+[dir="rtl"] .flex-row {
+  flex-direction: row-reverse;
+}
+
+[dir="rtl"] button svg:first-child,
+[dir="rtl"] a svg:first-child {
+  margin-right: 0;
+  margin-left: 0.5rem;
+}
+
+[dir="rtl"] button svg:last-child,
+[dir="rtl"] a svg:last-child {
+  margin-left: 0;
+  margin-right: 0.5rem;
+}
+
+/* Dropdown menus */
+[dir="rtl"] [data-radix-popper-content-wrapper] {
+  transform-origin: right top !important;
+}
+
+/* Navigation */
+[dir="rtl"] nav ul {
+  flex-direction: row-reverse;
+}
+
+/* Cards and containers */
+[dir="rtl"] .rounded-l-lg {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-top-right-radius: 0.5rem;
+  border-bottom-right-radius: 0.5rem;
+}
+
+[dir="rtl"] .rounded-r-lg {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-top-left-radius: 0.5rem;
+  border-bottom-left-radius: 0.5rem;
+}
+
+/* Animations for language switching */
+.language-transition {
+  transition: direction 0.3s ease, transform 0.3s ease;
+}
+
+/* Arabic/Persian font adjustments */
+[dir="rtl"][lang="ar"],
+[dir="rtl"][lang="fa"],
+[dir="rtl"][lang="ur"] {
+  font-family: 'Noto Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
+  font-size: 1.05em;
+  line-height: 1.8;
+}
+
+/* Hebrew font adjustments */
+[dir="rtl"][lang="he"] {
+  font-family: 'Noto Sans Hebrew', 'Segoe UI', Tahoma, sans-serif;
+}
+
+
+/* page loader */
+  .page_loader {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    z-index: 999;
+    background-color: #000000d6;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+  .loader {
+    width: 40px;
+    height: 40px;
+    --c: no-repeat linear-gradient(#c73252 0 0);
+    background: var(--c), var(--c), var(--c), var(--c);
+    background-size: 21px 21px;
+    animation: l5 1.5s infinite cubic-bezier(0.3, 1, 0, 1);
+  }
+  @keyframes l5 {
+    0% {
+      background-position: 0 0, 100% 0, 100% 100%, 0 100%;
+    }
+    33% {
+      background-position: 0 0, 100% 0, 100% 100%, 0 100%;
+      width: 60px;
+      height: 60px;
+    }
+    66% {
+      background-position: 100% 0, 100% 100%, 0 100%, 0 0;
+      width: 60px;
+      height: 60px;
+    }
+    100% {
+      background-position: 100% 0, 100% 100%, 0 100%, 0 0;
+    }
+  }

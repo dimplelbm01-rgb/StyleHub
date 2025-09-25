@@ -1,0 +1,1790 @@
+import {
+  users,
+  categories,
+  products,
+  orders,
+  orderItems,
+  reviews,
+  wishlists,
+  carts,
+  cartItems,
+  productVariants,
+  type User,
+  type InsertUser,
+  type Category,
+  type InsertCategory,
+  type Product,
+  type InsertProduct,
+  type Order,
+  type InsertOrder,
+  type OrderItem,
+  type InsertOrderItem,
+  type Review,
+  type InsertReview,
+  type Wishlist,
+  type InsertWishlist,
+  type Cart,
+  type InsertCart,
+  type CartItem,
+  type InsertCartItem,
+} from "@shared/schema";
+import { eq, and, or, asc, desc, like, gte, lte } from "drizzle-orm";
+import { db, pool } from "./db";
+import session from "express-session";
+import createMemoryStore from "memorystore";
+import connectPg from "connect-pg-simple";
+
+const MemoryStore = createMemoryStore(session);
+const PostgresSessionStore = connectPg(session);
+
+type NewProductInput = {
+  name: string;
+  slug: string;
+  description?: string;
+  price: number;
+  comparePrice?: number;
+  categoryId?: number;
+  images?: string[];
+  stock?: number;
+  sku?: string;
+  featured?: boolean;
+  isNew?: boolean;
+  rating?: number;
+  numReviews?: number;
+  createdAt?: Date;
+  variants?: any;
+};
+
+export interface IStorage {
+  // User operations
+  getUser(id: number): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+  updateUser(id: number, user: Partial<User>): Promise<User | undefined>;
+
+  // Category operations
+  getCategories(): Promise<Category[]>;
+  getCategory(id: number): Promise<Category | undefined>;
+  getCategoryBySlug(slug: string): Promise<Category | undefined>;
+  createCategory(category: InsertCategory): Promise<Category>;
+  updateCategory(
+    id: number,
+    category: Partial<Category>,
+  ): Promise<Category | undefined>;
+  deleteCategory(id: number): Promise<boolean>;
+
+  // Product operations
+  getProducts(options?: {
+    featured?: boolean;
+    categoryId?: number;
+    limit?: number;
+    offset?: number;
+    search?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    sort?: string;
+  }): Promise<Product[]>;
+  getProduct(id: number): Promise<Product | undefined>;
+  getProductBySlug(slug: string): Promise<Product | undefined>;
+  createProduct(product: InsertProduct): Promise<Product>;
+  updateProduct(
+    id: number,
+    product: Partial<Product>,
+  ): Promise<Product | undefined>;
+  deleteProduct(id: number): Promise<boolean>;
+  getProductsWithFallback(options?: {
+    featured?: boolean;
+    categoryId?: number;
+    limit?: number;
+    offset?: number;
+    search?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    sort?: string;
+  }): Promise<Product[]>;
+
+  // Order operations
+  getOrders(userId?: number): Promise<Order[]>;
+  getOrder(id: number): Promise<Order | undefined>;
+  createOrder(order: InsertOrder): Promise<Order>;
+  updateOrder(id: number, order: Partial<Order>): Promise<Order | undefined>;
+
+  // OrderItem operations
+  getOrderItems(orderId: number): Promise<OrderItem[]>;
+  createOrderItem(orderItem: InsertOrderItem): Promise<OrderItem>;
+
+  // Review operations
+  getReviews(productId?: number): Promise<Review[]>;
+  createReview(review: InsertReview): Promise<Review>;
+
+  // Wishlist operations
+  getWishlistItems(userId: number): Promise<Wishlist[]>;
+  createWishlistItem(wishlist: InsertWishlist): Promise<Wishlist>;
+  deleteWishlistItem(userId: number, productId: number): Promise<boolean>;
+
+  // Cart operations
+  getCart(
+    userId: number | null,
+    sessionId: string | null,
+  ): Promise<Cart | undefined>;
+  createCart(cart: InsertCart): Promise<Cart>;
+
+  // CartItem operations
+  getCartItems(cartId: number): Promise<CartItem[]>;
+  addCartItem(cartItem: InsertCartItem): Promise<CartItem>;
+  updateCartItem(id: number, quantity: number): Promise<CartItem | undefined>;
+  deleteCartItem(id: number): Promise<boolean>;
+  clearCart(cartId: number): Promise<boolean>;
+
+  // Session storage
+  sessionStore: session.SessionStore;
+}
+
+export class MemStorage implements IStorage {
+  private users: Map<number, User>;
+  private categories: Map<number, Category>;
+  private products: Map<number, Product>;
+  private orders: Map<number, Order>;
+  private orderItems: Map<number, OrderItem>;
+  private reviews: Map<number, Review>;
+  private wishlists: Map<number, Wishlist>;
+  private carts: Map<number, Cart>;
+  private cartItems: Map<number, CartItem>;
+
+  // Auto-increment IDs
+  private userId: number;
+  private categoryId: number;
+  private productId: number;
+  private orderId: number;
+  private orderItemId: number;
+  private reviewId: number;
+  private wishlistId: number;
+  private cartId: number;
+  private cartItemId: number;
+
+  sessionStore: session.SessionStore;
+
+  constructor() {
+    this.users = new Map();
+    this.categories = new Map();
+    this.products = new Map();
+    this.orders = new Map();
+    this.orderItems = new Map();
+    this.reviews = new Map();
+    this.wishlists = new Map();
+    this.carts = new Map();
+    this.cartItems = new Map();
+
+    this.userId = 1;
+    this.categoryId = 1;
+    this.productId = 1;
+    this.orderId = 1;
+    this.orderItemId = 1;
+    this.reviewId = 1;
+    this.wishlistId = 1;
+    this.cartId = 1;
+    this.cartItemId = 1;
+
+    this.sessionStore = new MemoryStore({
+      checkPeriod: 86400000, // prune expired entries every 24h
+    });
+
+    // Initialize with sample data
+    this.initializeSampleData().catch((error) => {
+      console.error("Error initializing sample data:", error);
+    });
+  }
+
+  private async initializeSampleData() {
+    // Create admin user
+    const adminUser = await this.createUser({
+      username: "admin",
+      password: "$2b$10$eMVEp9REl0mEF9XtpCY1/.aSIBdRVxnnAD58C6.xbFfbllqxY5pZK", // 'password'
+      email: "admin@stylehub.com",
+      firstName: "Admin",
+      lastName: "User",
+      role: "admin" as any,
+    });
+
+    // Create customer user
+    const customerUser = await this.createUser({
+      username: "customer",
+      password: "$2b$10$eMVEp9REl0mEF9XtpCY1/.aSIBdRVxnnAD58C6.xbFfbllqxY5pZK", // 'password'
+      email: "customer@example.com",
+      firstName: "John",
+      lastName: "Doe",
+      role: "customer" as any,
+    });
+
+    // Create categories
+    const clothing = await this.createCategory({
+      name: "Clothing",
+      slug: "clothing",
+      description: "Shop the latest clothing and fashion styles",
+      parentId: null,
+      image: "https://images.pexels.com/photos/934063/pexels-photo-934063.jpeg",
+    });
+
+    const accessories = await this.createCategory({
+      name: "Accessories",
+      slug: "accessories",
+      description: "Complete your look with our range of accessories",
+      parentId: null,
+      image:
+        "https://images.pexels.com/photos/1345082/pexels-photo-1345082.jpeg",
+    });
+
+    const shoes = await this.createCategory({
+      name: "Shoes",
+      slug: "shoes",
+      description: "Step out in style with our footwear collection",
+      parentId: null,
+      image: "https://images.pexels.com/photos/267242/pexels-photo-267242.jpeg",
+    });
+
+    // Create sub-categories
+    const mensClothing = await this.createCategory({
+      name: "Men's Clothing",
+      slug: "mens-clothing",
+      description: "Stylish options for men",
+      parentId: clothing.id,
+      image:
+        "https://images.pexels.com/photos/1342609/pexels-photo-1342609.jpeg",
+    });
+
+    const womensClothing = await this.createCategory({
+      name: "Women's Clothing",
+      slug: "womens-clothing",
+      description: "Fashion-forward selections for women",
+      parentId: clothing.id,
+      image:
+        "https://images.pexels.com/photos/1755428/pexels-photo-1755428.jpeg",
+    });
+
+    // Create sample products
+    const products = [
+      {
+        name: "Classic Cotton T-Shirt",
+        slug: "classic-cotton-t-shirt",
+        description:
+          "A comfortable and breathable cotton t-shirt for everyday wear.",
+        price: 24.99,
+        comparePrice: 29.99,
+        images: [
+          "https://images.pexels.com/photos/1656684/pexels-photo-1656684.jpeg",
+          "https://images.pexels.com/photos/1124468/pexels-photo-1124468.jpeg",
+        ],
+        stock: 100,
+        categoryId: mensClothing.id,
+        featured: true,
+        isNew: true,
+        sku: "TS-001",
+      },
+      {
+        name: "Slim Fit Jeans",
+        slug: "slim-fit-jeans",
+        description:
+          "Stylish and comfortable slim fit jeans for a modern look.",
+        price: 49.99,
+        comparePrice: 59.99,
+        images: [
+          "https://images.pexels.com/photos/1598507/pexels-photo-1598507.jpeg",
+          "https://images.pexels.com/photos/1404148/pexels-photo-1404148.jpeg",
+        ],
+        stock: 75,
+        categoryId: mensClothing.id,
+        featured: false,
+        isNew: true,
+        sku: "MJ-002",
+      },
+      {
+        name: "Floral Summer Dress",
+        slug: "floral-summer-dress",
+        description: "A lightweight floral dress perfect for warm summer days.",
+        price: 39.99,
+        comparePrice: 49.99,
+        images: [
+          "https://images.pexels.com/photos/985635/pexels-photo-985635.jpeg",
+          "https://images.pexels.com/photos/4210866/pexels-photo-4210866.jpeg",
+        ],
+        stock: 50,
+        categoryId: womensClothing.id,
+        featured: true,
+        isNew: true,
+        sku: "WD-001",
+      },
+      {
+        name: "Leather Handbag",
+        slug: "leather-handbag",
+        description: "A stylish and durable leather handbag for all occasions.",
+        price: 89.99,
+        comparePrice: 109.99,
+        images: [
+          "https://images.pexels.com/photos/5706273/pexels-photo-5706273.jpeg",
+          "https://images.pexels.com/photos/8148587/pexels-photo-8148587.jpeg",
+        ],
+        stock: 25,
+        categoryId: accessories.id,
+        featured: true,
+        isNew: false,
+        sku: "AB-001",
+      },
+      {
+        name: "Running Sneakers",
+        slug: "running-sneakers",
+        description:
+          "Comfortable athletic shoes designed for running and active lifestyles.",
+        price: 79.99,
+        comparePrice: 99.99,
+        images: [
+          "https://images.pexels.com/photos/1456705/pexels-photo-1456705.jpeg",
+          "https://images.pexels.com/photos/1598508/pexels-photo-1598508.jpeg",
+        ],
+        stock: 60,
+        categoryId: shoes.id,
+        featured: true,
+        isNew: true,
+        sku: "RS-001",
+      },
+      {
+        name: "Formal Blazer",
+        slug: "formal-blazer",
+        description:
+          "A sophisticated blazer for formal occasions and professional settings.",
+        price: 119.99,
+        comparePrice: 149.99,
+        images: [
+          "https://images.pexels.com/photos/6769363/pexels-photo-6769363.jpeg",
+          "https://images.pexels.com/photos/6046232/pexels-photo-6046232.jpeg",
+        ],
+        stock: 40,
+        categoryId: mensClothing.id,
+        featured: false,
+        isNew: false,
+        sku: "MB-001",
+      },
+      {
+        name: "Silk Blouse",
+        slug: "silk-blouse",
+        description:
+          "An elegant silk blouse that transitions effortlessly from day to night.",
+        price: 59.99,
+        comparePrice: 79.99,
+        images: [
+          "https://images.pexels.com/photos/7679720/pexels-photo-7679720.jpeg",
+          "https://images.pexels.com/photos/6311449/pexels-photo-6311449.jpeg",
+        ],
+        stock: 35,
+        categoryId: womensClothing.id,
+        featured: true,
+        isNew: false,
+        sku: "WB-001",
+      },
+      {
+        name: "Stainless Steel Watch",
+        slug: "stainless-steel-watch",
+        description:
+          "A timeless stainless steel watch that adds sophistication to any outfit.",
+        price: 129.99,
+        comparePrice: 159.99,
+        images: [
+          "https://images.pexels.com/photos/190819/pexels-photo-190819.jpeg",
+          "https://images.pexels.com/photos/266666/pexels-photo-266666.jpeg",
+        ],
+        stock: 20,
+        categoryId: accessories.id,
+        featured: true,
+        isNew: false,
+        sku: "AW-001",
+      },
+    ];
+
+    // Add products to database
+    for (const productData of products) {
+      await this.createProduct(productData);
+    }
+  }
+
+  // User operations
+  async getUser(id: number): Promise<User | undefined> {
+    return this.users.get(id);
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find(
+      (user) => user.username === username,
+    );
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return Array.from(this.users.values()).find((user) => user.email === email);
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const id = this.userId++;
+    const now = new Date();
+    const user: User = { ...insertUser, id, role: "customer", createdAt: now };
+    this.users.set(id, user);
+    return user;
+  }
+
+  async updateUser(
+    id: number,
+    userData: Partial<User>,
+  ): Promise<User | undefined> {
+    const user = this.users.get(id);
+    if (!user) return undefined;
+
+    const updatedUser: User = { ...user, ...userData };
+    this.users.set(id, updatedUser);
+    return updatedUser;
+  }
+
+  // Category operations
+  async getCategories(): Promise<Category[]> {
+    return Array.from(this.categories.values());
+  }
+
+  async getCategory(id: number): Promise<Category | undefined> {
+    return this.categories.get(id);
+  }
+
+  async getCategoryBySlug(slug: string): Promise<Category | undefined> {
+    return Array.from(this.categories.values()).find(
+      (category) => category.slug === slug,
+    );
+  }
+
+  async createCategory(insertCategory: InsertCategory): Promise<Category> {
+    const id = this.categoryId++;
+    const category: Category = { ...insertCategory, id };
+    this.categories.set(id, category);
+    return category;
+  }
+
+  async updateCategory(
+    id: number,
+    categoryData: Partial<Category>,
+  ): Promise<Category | undefined> {
+    const category = this.categories.get(id);
+    if (!category) return undefined;
+
+    const updatedCategory: Category = { ...category, ...categoryData };
+    this.categories.set(id, updatedCategory);
+    return updatedCategory;
+  }
+
+  async deleteCategory(id: number): Promise<boolean> {
+    return this.categories.delete(id);
+  }
+
+  // Product operations
+  async getProducts(
+    options: {
+      featured?: boolean;
+      categoryId?: number;
+      limit?: number;
+      offset?: number;
+      search?: string;
+      minPrice?: number;
+      maxPrice?: number;
+      sort?: string;
+    } = {},
+  ): Promise<Product[]> {
+    let results = Array.from(this.products.values());
+
+    // Filter by featured
+    if (options.featured !== undefined) {
+      results = results.filter(
+        (product) => product.featured === options.featured,
+      );
+    }
+
+    // Filter by category
+    if (options.categoryId !== undefined) {
+      results = results.filter(
+        (product) => product.categoryId === options.categoryId,
+      );
+    }
+
+    // Filter by search term
+    if (options.search) {
+      const searchLower = options.search.toLowerCase();
+      results = results.filter(
+        (product) =>
+          product.name.toLowerCase().includes(searchLower) ||
+          (product.description &&
+            product.description.toLowerCase().includes(searchLower)),
+      );
+    }
+
+    // Filter by price range
+    if (options.minPrice !== undefined) {
+      results = results.filter((product) => product.price >= options.minPrice!);
+    }
+
+    if (options.maxPrice !== undefined) {
+      results = results.filter((product) => product.price <= options.maxPrice!);
+    }
+
+    // Sort products
+    if (options.sort) {
+      switch (options.sort) {
+        case "price_asc":
+          results.sort((a, b) => a.price - b.price);
+          break;
+        case "price_desc":
+          results.sort((a, b) => b.price - a.price);
+          break;
+        case "name_asc":
+          results.sort((a, b) => a.name.localeCompare(b.name));
+          break;
+        case "name_desc":
+          results.sort((a, b) => b.name.localeCompare(a.name));
+          break;
+        case "newest":
+          results.sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+          );
+          break;
+        case "rating":
+          results.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+          break;
+      }
+    }
+
+    // Apply pagination
+    if (options.limit !== undefined) {
+      const offset = options.offset || 0;
+      results = results.slice(offset, offset + options.limit);
+    }
+
+    return results;
+  }
+
+  async getProduct(id: number): Promise<Product | undefined> {
+    return this.products.get(id);
+  }
+
+  async getProductBySlug(slug: string): Promise<Product | undefined> {
+    return Array.from(this.products.values()).find(
+      (product) => product.slug === slug,
+    );
+  }
+
+  async createProduct(insertProduct: InsertProduct): Promise<Product> {
+    const id = this.productId++;
+    const now = new Date();
+    const product: Product = {
+      ...insertProduct,
+      id,
+      rating: 0,
+      numReviews: 0,
+      createdAt: now,
+    };
+    this.products.set(id, product);
+    return product;
+  }
+
+  async updateProduct(
+    id: number,
+    productData: Partial<Product>,
+  ): Promise<Product | undefined> {
+    const product = this.products.get(id);
+    if (!product) return undefined;
+
+    const updatedProduct: Product = { ...product, ...productData };
+    this.products.set(id, updatedProduct);
+    return updatedProduct;
+  }
+
+  async deleteProduct(id: number): Promise<boolean> {
+    return this.products.delete(id);
+  }
+
+  // For memory storage, this is just an alias to the regular getProducts method
+  async getProductsWithFallback(
+    options: {
+      featured?: boolean;
+      categoryId?: number;
+      limit?: number;
+      offset?: number;
+      search?: string;
+      minPrice?: number;
+      maxPrice?: number;
+      sort?: string;
+    } = {},
+  ): Promise<Product[]> {
+    return this.getProducts(options);
+  }
+
+  // Order operations
+  async getOrders(userId?: number): Promise<Order[]> {
+    let orders = Array.from(this.orders.values());
+
+    if (userId !== undefined) {
+      orders = orders.filter((order) => order.userId === userId);
+    }
+
+    return orders;
+  }
+
+  async getOrder(id: number): Promise<Order | undefined> {
+    return this.orders.get(id);
+  }
+
+  async createOrder(insertOrder: InsertOrder): Promise<Order> {
+    const id = this.orderId++;
+    const now = new Date();
+    const order: Order = { ...insertOrder, id, createdAt: now };
+    this.orders.set(id, order);
+    return order;
+  }
+
+  async updateOrder(
+    id: number,
+    orderData: Partial<Order>,
+  ): Promise<Order | undefined> {
+    const order = this.orders.get(id);
+    if (!order) return undefined;
+
+    const updatedOrder: Order = { ...order, ...orderData };
+    this.orders.set(id, updatedOrder);
+    return updatedOrder;
+  }
+
+  // OrderItem operations
+  async getOrderItems(orderId: number): Promise<OrderItem[]> {
+    return Array.from(this.orderItems.values()).filter(
+      (item) => item.orderId === orderId,
+    );
+  }
+
+  async createOrderItem(insertOrderItem: InsertOrderItem): Promise<OrderItem> {
+    const id = this.orderItemId++;
+    const orderItem: OrderItem = { ...insertOrderItem, id };
+    this.orderItems.set(id, orderItem);
+    return orderItem;
+  }
+
+  // Review operations
+  async getReviews(productId?: number): Promise<Review[]> {
+    let reviews = Array.from(this.reviews.values());
+
+    if (productId !== undefined) {
+      reviews = reviews.filter((review) => review.productId === productId);
+    }
+
+    return reviews;
+  }
+
+  async createReview(insertReview: InsertReview): Promise<Review> {
+    const id = this.reviewId++;
+    const now = new Date();
+    const review: Review = { ...insertReview, id, createdAt: now };
+    this.reviews.set(id, review);
+
+    // Update product rating
+    const product = this.products.get(insertReview.productId);
+    if (product) {
+      const productReviews = await this.getReviews(product.id);
+      const totalRating = productReviews.reduce(
+        (sum, review) => sum + review.rating,
+        0,
+      );
+      const avgRating = totalRating / productReviews.length;
+
+      this.updateProduct(product.id, {
+        rating: avgRating,
+        numReviews: productReviews.length,
+      });
+    }
+
+    return review;
+  }
+
+  // Wishlist operations
+  async getWishlistItems(userId: number): Promise<Wishlist[]> {
+    return Array.from(this.wishlists.values()).filter(
+      (item) => item.userId === userId,
+    );
+  }
+
+  async createWishlistItem(insertWishlist: InsertWishlist): Promise<Wishlist> {
+    // Check if item already exists
+    const exists = Array.from(this.wishlists.values()).find(
+      (item) =>
+        item.userId === insertWishlist.userId &&
+        item.productId === insertWishlist.productId,
+    );
+
+    if (exists) return exists;
+
+    const id = this.wishlistId++;
+    const wishlistItem: Wishlist = { ...insertWishlist, id };
+    this.wishlists.set(id, wishlistItem);
+    return wishlistItem;
+  }
+
+  async deleteWishlistItem(
+    userId: number,
+    productId: number,
+  ): Promise<boolean> {
+    const item = Array.from(this.wishlists.values()).find(
+      (item) => item.userId === userId && item.productId === productId,
+    );
+
+    if (item) {
+      return this.wishlists.delete(item.id);
+    }
+
+    return false;
+  }
+
+  // Cart operations
+  async getCart(
+    userId: number | null,
+    sessionId: string | null,
+  ): Promise<Cart | undefined> {
+    let cart: Cart | undefined;
+
+    if (userId) {
+      cart = Array.from(this.carts.values()).find(
+        (cart) => cart.userId === userId,
+      );
+    } else if (sessionId) {
+      cart = Array.from(this.carts.values()).find(
+        (cart) => cart.sessionId === sessionId,
+      );
+    }
+
+    return cart;
+  }
+
+  async createCart(insertCart: InsertCart): Promise<Cart> {
+    const id = this.cartId++;
+    const now = new Date();
+    const cart: Cart = { ...insertCart, id, createdAt: now };
+    this.carts.set(id, cart);
+    return cart;
+  }
+
+  // CartItem operations
+  async getCartItems(cartId: number): Promise<CartItem[]> {
+    return Array.from(this.cartItems.values()).filter(
+      (item) => item.cartId === cartId,
+    );
+  }
+
+  async addCartItem(insertCartItem: InsertCartItem): Promise<CartItem> {
+    // Check if item already exists in cart
+    const existingItem = Array.from(this.cartItems.values()).find(
+      (item) =>
+        item.cartId === insertCartItem.cartId &&
+        item.productId === insertCartItem.productId,
+    );
+
+    if (existingItem) {
+      return this.updateCartItem(
+        existingItem.id,
+        existingItem.quantity + (insertCartItem.quantity || 1),
+      ) as Promise<CartItem>;
+    }
+
+    const id = this.cartItemId++;
+    const cartItem: CartItem = { ...insertCartItem, id };
+    this.cartItems.set(id, cartItem);
+    return cartItem;
+  }
+
+  async updateCartItem(
+    id: number,
+    quantity: number,
+  ): Promise<CartItem | undefined> {
+    const cartItem = this.cartItems.get(id);
+    if (!cartItem) return undefined;
+
+    const updatedCartItem: CartItem = { ...cartItem, quantity };
+    this.cartItems.set(id, updatedCartItem);
+    return updatedCartItem;
+  }
+
+  async deleteCartItem(id: number): Promise<boolean> {
+    return this.cartItems.delete(id);
+  }
+
+  async clearCart(cartId: number): Promise<boolean> {
+    const cartItems = await this.getCartItems(cartId);
+    cartItems.forEach((item) => this.cartItems.delete(item.id));
+    return true;
+  }
+}
+
+export class DatabaseStorage implements IStorage {
+  sessionStore: session.SessionStore;
+
+  constructor() {
+    this.sessionStore = new PostgresSessionStore({
+      pool,
+      createTableIfMissing: true,
+    });
+  }
+
+  // User operations
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values(insertUser).returning();
+    return user;
+  }
+
+  async updateUser(
+    id: number,
+    userData: Partial<User>,
+  ): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set(userData)
+      .where(eq(users.id, id))
+      .returning();
+    return user || undefined;
+  }
+
+  // Category operations
+  async getCategories(): Promise<Category[]> {
+    return db.select().from(categories);
+  }
+
+  async getCategory(id: number): Promise<Category | undefined> {
+    const [category] = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.id, id));
+    return category || undefined;
+  }
+
+  async getCategoryBySlug(slug: string): Promise<Category | undefined> {
+    const [category] = await db
+      .select()
+      .from(categories)
+      .where(eq(categories.slug, slug));
+    return category || undefined;
+  }
+
+  async createCategory(insertCategory: InsertCategory): Promise<Category> {
+    const [category] = await db
+      .insert(categories)
+      .values(insertCategory)
+      .returning();
+    return category;
+  }
+
+  async updateCategory(
+    id: number,
+    categoryData: Partial<Category>,
+  ): Promise<Category | undefined> {
+    const [category] = await db
+      .update(categories)
+      .set(categoryData)
+      .where(eq(categories.id, id))
+      .returning();
+    return category || undefined;
+  }
+
+  async deleteCategory(id: number): Promise<boolean> {
+    const result = await db.delete(categories).where(eq(categories.id, id));
+    return result.rowCount > 0;
+  }
+
+  // Product operations
+  async getProducts(
+    options: {
+      featured?: boolean;
+      categoryId?: number;
+      limit?: number;
+      offset?: number;
+      search?: string;
+      minPrice?: number;
+      maxPrice?: number;
+      sort?: string;
+    } = {},
+  ): Promise<Product[]> {
+    let query = db.select().from(products);
+
+    // Filter by featured
+    if (options.featured !== undefined) {
+      query = query.where(eq(products.featured, options.featured));
+    }
+
+    // Filter by category
+    if (options.categoryId !== undefined) {
+      query = query.where(eq(products.categoryId, options.categoryId));
+    }
+
+    // Filter by search term
+    if (options.search) {
+      query = query.where(
+        or(
+          like(products.name, `%${options.search}%`),
+          like(products.description, `%${options.search}%`),
+        ),
+      );
+    }
+
+    // Filter by price range
+    if (options.minPrice !== undefined) {
+      query = query.where(gte(products.price, options.minPrice));
+    }
+
+    if (options.maxPrice !== undefined) {
+      query = query.where(lte(products.price, options.maxPrice));
+    }
+
+    // Sort products
+    if (options.sort) {
+      switch (options.sort) {
+        case "price_asc":
+          query = query.orderBy(asc(products.price));
+          break;
+        case "price_desc":
+          query = query.orderBy(desc(products.price));
+          break;
+        case "name_asc":
+          query = query.orderBy(asc(products.name));
+          break;
+        case "name_desc":
+          query = query.orderBy(desc(products.name));
+          break;
+        case "newest":
+          query = query.orderBy(desc(products.createdAt));
+          break;
+        case "rating":
+          query = query.orderBy(desc(products.rating));
+          break;
+      }
+    }
+
+    // Apply pagination
+    if (options.limit !== undefined) {
+      const offset = options.offset || 0;
+      query = query.limit(options.limit).offset(offset);
+    }
+
+    return query;
+  }
+
+  async getProductVariants(productId: number): Promise<any[]> {
+    try {
+      const variants = await db
+        .select()
+        .from(productVariants)
+        .where(eq(productVariants.productId, productId));
+      
+      return variants;
+    } catch (error) {
+      console.error("Error fetching product variants:", error);
+      return [];
+    }
+  }
+
+  async getProduct(id: number): Promise<Product | undefined> {
+    try {
+      console.log(`Fetching product with ID: ${id}`);
+      
+      // First try to get the product directly using Drizzle
+      const [product] = await db
+        .select()
+        .from(products)
+        .where(eq(products.id, id));
+      
+      if (!product) {
+        console.log(`No product found with ID: ${id}`);
+        // Try a raw query approach in case there are schema differences
+        const { rows } = await pool.query(
+          `SELECT * FROM products WHERE id = $1`,
+          [id]
+        );
+        
+        if (rows.length === 0) {
+          console.log(`Product still not found with raw query for ID: ${id}`);
+          return undefined;
+        }
+        
+        const rawProduct = rows[0];
+        
+        // Convert snake_case column names to camelCase for consistency
+        const formattedProduct: any = {
+          id: rawProduct.id,
+          name: rawProduct.name,
+          slug: rawProduct.slug,
+          description: rawProduct.description,
+          price: rawProduct.price,
+          comparePrice: rawProduct.compare_price,
+          categoryId: rawProduct.category_id,
+          images: rawProduct.images,
+          stock: rawProduct.stock,
+          sku: rawProduct.sku,
+          featured: rawProduct.featured,
+          isNew: rawProduct.is_new,
+          rating: rawProduct.rating,
+          numReviews: rawProduct.num_reviews,
+          createdAt: rawProduct.created_at,
+          // Initialize productVariants as empty array by default
+          productVariants: []
+        };
+        
+        // Parse images array if needed
+        if (formattedProduct.images && typeof formattedProduct.images === "string") {
+          try {
+            formattedProduct.images = JSON.parse(formattedProduct.images);
+          } catch (parseError) {
+            console.error("Error parsing product images:", parseError);
+            formattedProduct.images = [];
+          }
+        }
+        
+        // Add variants to the product
+        try {
+          const variants = await this.getProductVariants(id);
+          if (variants && variants.length > 0) {
+            formattedProduct.productVariants = variants;
+          }
+        } catch (variantError) {
+          console.error("Error fetching product variants for raw product:", variantError);
+          // Maintain the empty array we initialized above
+        }
+        
+        return formattedProduct as Product;
+      }
+      
+      // Create a new object with variants initialized as empty array
+      const enhancedProduct = {
+        ...product,
+        variants: []
+      };
+      
+      // Convert images array if needed
+      if (enhancedProduct.images && typeof enhancedProduct.images === "string") {
+        try {
+          enhancedProduct.images = JSON.parse(enhancedProduct.images as any);
+        } catch (parseError) {
+          console.error("Error parsing product images:", parseError);
+          enhancedProduct.images = [];
+        }
+      }
+      
+      // Add variants to the product
+      try {
+        const productVariants = await this.getProductVariants(id);
+        if (productVariants && productVariants.length > 0) {
+          enhancedProduct.variants = productVariants;
+          console.log(`Added ${productVariants.length} variants to product ${id}:`, productVariants);
+        } else {
+          console.log(`No variants found for product ${id}`);
+        }
+      } catch (variantError) {
+        console.error("Error fetching product variants:", variantError);
+        // We already initialized variants as an empty array above
+      }
+      
+      return enhancedProduct;
+    } catch (error: any) {
+      console.error(`Error getting product with ID ${id}:`, error);
+      return undefined;
+    }
+  }
+
+  async getProductBySlug(slug: string): Promise<Product | undefined> {
+    try {
+      console.log(`Fetching product with slug: ${slug}`);
+      
+      // First try to get the product directly using Drizzle
+      const [product] = await db
+        .select()
+        .from(products)
+        .where(eq(products.slug, slug));
+      
+      if (!product) {
+        console.log(`No product found with slug: ${slug}`);
+        // Try a raw query approach in case there are schema differences
+        const { rows } = await pool.query(
+          `SELECT * FROM products WHERE slug = $1`,
+          [slug]
+        );
+        
+        if (rows.length === 0) {
+          console.log(`Product still not found with raw query for slug: ${slug}`);
+          return undefined;
+        }
+        
+        const rawProduct = rows[0];
+        
+        // Convert snake_case column names to camelCase for consistency
+        const formattedProduct: any = {
+          id: rawProduct.id,
+          name: rawProduct.name,
+          slug: rawProduct.slug,
+          description: rawProduct.description,
+          price: rawProduct.price,
+          comparePrice: rawProduct.compare_price,
+          categoryId: rawProduct.category_id,
+          images: rawProduct.images,
+          stock: rawProduct.stock,
+          sku: rawProduct.sku,
+          featured: rawProduct.featured,
+          isNew: rawProduct.is_new,
+          rating: rawProduct.rating,
+          numReviews: rawProduct.num_reviews,
+          createdAt: rawProduct.created_at,
+          // Initialize productVariants as empty array by default
+          productVariants: []
+        };
+        
+        // Parse images array if needed
+        if (formattedProduct.images && typeof formattedProduct.images === "string") {
+          try {
+            formattedProduct.images = JSON.parse(formattedProduct.images);
+          } catch (parseError) {
+            console.error("Error parsing product images:", parseError);
+            formattedProduct.images = [];
+          }
+        }
+        
+        // Add variants to the product
+        try {
+          const productVariants = await this.getProductVariants(formattedProduct.id);
+          if (productVariants && productVariants.length > 0) {
+            formattedProduct.variants = productVariants;
+            console.log(`Added ${variants.length} variants to product with slug ${slug}:`, variants);
+          } else {
+            console.log(`No variants found for product with slug ${slug}`);
+          }
+        } catch (variantError) {
+          console.error("Error fetching product variants for raw product:", variantError);
+          // Maintain the empty array we initialized above
+        }
+        
+        return formattedProduct as Product;
+      }
+      
+      // Create a new object with variants initialized as empty array
+      const enhancedProduct = {
+        ...product,
+        variants: []
+      };
+      
+      // Convert images array if needed
+      if (enhancedProduct.images && typeof enhancedProduct.images === "string") {
+        try {
+          enhancedProduct.images = JSON.parse(enhancedProduct.images as any);
+        } catch (parseError) {
+          console.error("Error parsing product images:", parseError);
+          enhancedProduct.images = [];
+        }
+      }
+      
+      // Add variants to the product
+      try {
+        const productVariants = await this.getProductVariants(enhancedProduct.id);
+        if (productVariants && productVariants.length > 0) {
+          enhancedProduct.variants = productVariants;
+          console.log(`Added ${variants.length} variants to product with slug ${slug}:`, variants);
+        } else {
+          console.log(`No variants found for product with slug ${slug}`);
+        }
+      } catch (variantError) {
+        console.error("Error fetching product variants:", variantError);
+        // We already initialized productVariants as an empty array above
+      }
+      
+      return enhancedProduct;
+    } catch (error: any) {
+      console.error(`Error getting product with slug ${slug}:`, error);
+      return undefined;
+    }
+  }
+
+  async createProduct(insertProduct: any): Promise<Product> {
+    try {
+      console.log("Creating product:", insertProduct);
+      // Remove fields that might cause issues with the database schema
+      const { ...productData } = insertProduct;
+      const variants = productData.variants;
+      // @ts-ignore
+      delete productData.variants;
+      // @ts-ignore
+      delete productData.productId;
+      // @ts-ignore
+      delete productData.metadata;
+      // @ts-ignore
+      delete productData.variantsData;
+      // @ts-ignore
+      delete productData.confirmSlug; // Remove form-specific field
+
+      // Handle unique slug constraint
+      let uniqueSlug = productData.slug;
+      let slugConflict = true;
+
+      while (slugConflict) {
+        const existingProduct = await db
+          .select()
+          .from(products)
+          .where(eq(products.slug, uniqueSlug))
+          .limit(1)
+          .execute();
+
+        if (existingProduct.length === 0) {
+          slugConflict = false;
+        } else {
+          uniqueSlug = `${productData.slug}-${Date.now()}`; // Append timestamp
+        }
+      }
+
+      productData.slug = uniqueSlug;
+
+      // Try regular Drizzle insert first
+      const [product] = await db
+        .insert(products)
+        .values(productData)
+        .returning();
+
+      console.log("Inserted product:", product);
+      
+      // Process variants if they exist
+      if (variants && Array.isArray(variants) && variants.length > 0) {
+        // Create properly formatted variant inserts
+        const variantInserts = variants.map((variant: any) => {
+          // Determine variant name - use color or a default value
+          const variantName = variant.color || "Default";
+          
+          // Collect other properties in options array
+          const options = [
+            variant.size || "",
+            variant.price?.toString() || product.price.toString(),
+            variant.stock?.toString() || product.stock?.toString() || "0",
+            variant.sku || ""
+          ];
+          
+          return {
+            productId: product.id,
+            name: variantName,
+            options: options
+          };
+        });
+
+        if (variantInserts.length > 0) {
+          console.log("Inserting variants:", variantInserts);
+          await db.insert(productVariants).values(variantInserts);
+        }
+      }
+      
+      return product;
+    } catch (error: any) {
+      // Fall back to raw SQL if there's an issue
+      console.warn(
+        "Database schema issue detected, using fallback query for product creation",
+      );
+      console.error("Error creating product:", error);
+
+      const cleanData = { ...insertProduct } as any;
+      delete cleanData.variants;
+      delete cleanData.productId;
+      delete cleanData.metadata;
+      delete cleanData.variantsData;
+      delete cleanData.confirmSlug;
+
+      // Generate unique slug for SQL fallback
+      const timestamp = Date.now();
+      const uniqueSlug = `${cleanData.slug}-${timestamp}`;
+
+      // Use raw SQL with only the essential fields
+      const basicProductData = {
+        name: cleanData.name,
+        slug: uniqueSlug, // Use the generated unique slug
+        price: cleanData.price,
+        description: cleanData.description || null,
+        category_id: cleanData.categoryId || null,
+        stock: cleanData.stock || 0,
+        images: cleanData.images || [],
+      };
+
+      const columns = Object.keys(basicProductData);
+      const placeholders = columns.map((_, i) => `$${i + 1}`);
+      const values = Object.values(basicProductData);
+
+      const query = `
+        INSERT INTO products (${columns.join(", ")})
+        VALUES (${placeholders.join(", ")})
+        RETURNING id, name, slug, description, price, compare_price as "comparePrice", 
+                 category_id as "categoryId", images, stock, rating, num_reviews as "numReviews", 
+                 featured, created_at as "createdAt"
+      `;
+
+      try {
+        const { rows } = await pool.query(query, values);
+        const product = rows[0];
+        
+        // Process variants for SQL fallback
+        if (cleanData.variants && Array.isArray(cleanData.variants) && cleanData.variants.length > 0) {
+          try {
+            for (const variant of cleanData.variants) {
+              const variantName = variant.color || "Default";
+              const options = [
+                variant.size || "",
+                variant.price?.toString() || product.price.toString(),
+                variant.stock?.toString() || product.stock?.toString() || "0",
+                variant.sku || ""
+              ];
+              
+              await pool.query(
+                "INSERT INTO product_variants (product_id, name, options) VALUES ($1, $2, $3)",
+                [product.id, variantName, options]
+              );
+            }
+          } catch (variantError) {
+            console.error("Error inserting variants in fallback method:", variantError);
+            // Continue anyway - we at least created the product
+          }
+        }
+        
+        return product;
+      } catch (sqlError) {
+        console.error("SQL fallback error:", sqlError);
+        throw sqlError;
+      }
+    }
+  }
+
+  async updateProduct(
+    id: number,
+    productData: Partial<Product>,
+  ): Promise<Product | undefined> {
+    try {
+      // Extract variants before removing from productData
+      // @ts-ignore
+      const variants = productData.variants;
+      
+      // Remove fields that might cause issues with the database schema
+      const updateData = { ...productData };
+      // @ts-ignore
+      delete updateData.variants;
+      // @ts-ignore
+      delete updateData.productId;
+      // @ts-ignore
+      delete updateData.metadata;
+      // @ts-ignore
+      delete updateData.variantsData;
+      // @ts-ignore
+      delete updateData.confirmSlug;
+
+      // Try regular Drizzle update first
+      const [product] = await db
+        .update(products)
+        .set(updateData)
+        .where(eq(products.id, id))
+        .returning();
+
+      // Update product variants if they're being updated
+      if (variants && Array.isArray(variants) && variants.length > 0) {
+        try {
+          // First delete existing variants for this product
+          await db.delete(productVariants).where(eq(productVariants.productId, id));
+          
+          // Then insert new variants
+          const variantInserts = variants.map((variant: any) => {
+            // Determine variant name - use color or a default value
+            const variantName = variant.color || "Default";
+            
+            // Collect other properties in options array
+            const options = [
+              variant.size || "",
+              variant.price?.toString() || product.price.toString(),
+              variant.stock?.toString() || product.stock?.toString() || "0",
+              variant.sku || ""
+            ];
+            
+            return {
+              productId: product.id,
+              name: variantName,
+              options: options
+            };
+          });
+
+          if (variantInserts.length > 0) {
+            await db.insert(productVariants).values(variantInserts);
+            console.log("Updated variants for product:", id);
+          }
+        } catch (variantError) {
+          console.error("Error updating product variants:", variantError);
+          // Continue anyway - we at least updated the product
+        }
+      }
+
+      return product;
+    } catch (error: any) {
+      // Fall back to raw SQL if there's an issue
+      console.warn(
+        "Database schema issue detected, using fallback query for product update",
+      );
+      console.error("Error updating product:", error.message);
+
+      // Get only the fields that should be there in database schema
+      const cleanData = { ...productData } as any;
+      // @ts-ignore
+      const variants = cleanData.variants;
+      delete cleanData.variants;
+      delete cleanData.productId;
+      delete cleanData.metadata;
+      delete cleanData.variantsData;
+      delete cleanData.confirmSlug;
+
+      if (Object.keys(cleanData).length === 0) {
+        // If we're only updating fields that don't exist in the DB,
+        // just return the current product
+        return await this.getProduct(id);
+      }
+
+      // Build SET clause for SQL safely
+      const setEntries = Object.entries(cleanData);
+      const setClauses = [];
+      const sqlValues = [id]; // Start with ID
+
+      // Build each SET clause safely
+      for (let i = 0; i < setEntries.length; i++) {
+        const [key, value] = setEntries[i];
+        // Convert camelCase to snake_case
+        const columnName = key.replace(/([A-Z])/g, "_$1").toLowerCase();
+        setClauses.push(`${columnName} = $${i + 2}`); // +2 because $1 is id
+        sqlValues.push(value);
+      }
+
+      const query = `
+        UPDATE products
+        SET ${setClauses.join(", ")}
+        WHERE id = $1
+        RETURNING id, name, slug, description, price, compare_price as "comparePrice", 
+                category_id as "categoryId", images, stock, rating, num_reviews as "numReviews", 
+                featured, created_at as "createdAt"
+      `;
+
+      const result = await pool.query(query, sqlValues);
+      if (result.rows.length === 0) return undefined;
+
+      const updatedProduct = result.rows[0];
+
+      // Parse images which are stored as JSON string in database
+      if (updatedProduct.images && typeof updatedProduct.images === "string") {
+        try {
+          updatedProduct.images = JSON.parse(updatedProduct.images);
+        } catch (parseError) {
+          console.error("Error parsing product images:", parseError);
+          updatedProduct.images = null;
+        }
+      }
+
+      return updatedProduct;
+    }
+  }
+
+  async deleteProduct(id: number): Promise<boolean> {
+    try {
+      const result = await db.delete(products).where(eq(products.id, id));
+      return result.rowCount > 0;
+    } catch (error) {
+      console.error("Error deleting product:", error);
+      return false;
+    }
+  }
+
+  // Fallback version for database that doesn't have the new columns yet
+  async getProductsWithFallback(options: {
+    featured?: boolean;
+    categoryId?: number;
+    limit?: number;
+    offset?: number;
+    search?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    sort?: string;
+  }): Promise<Product[]> {
+    // For database storage - use raw SQL to avoid schema issues
+    let queryText = `
+      SELECT 
+        id, name, slug, description, price, compare_price as "comparePrice", 
+        category_id as "categoryId", images, stock, rating, num_reviews as "numReviews", 
+        featured, created_at as "createdAt"
+      FROM products
+    `;
+
+    const whereConditions: string[] = [];
+    const params: any[] = [];
+    let paramIndex = 1;
+
+    // Filter by featured
+    if (options.featured !== undefined) {
+      whereConditions.push(`featured = $${paramIndex++}`);
+      params.push(options.featured);
+    }
+
+    // Filter by category
+    if (options.categoryId !== undefined) {
+      whereConditions.push(`category_id = $${paramIndex++}`);
+      params.push(options.categoryId);
+    }
+
+    // Filter by search
+    if (options.search) {
+      whereConditions.push(
+        `(name ILIKE $${paramIndex} OR description ILIKE $${paramIndex})`,
+      );
+      params.push(`%${options.search}%`);
+      paramIndex++;
+    }
+
+    // Filter by price range
+    if (options.minPrice !== undefined) {
+      whereConditions.push(`price >= $${paramIndex++}`);
+      params.push(options.minPrice);
+    }
+
+    if (options.maxPrice !== undefined) {
+      whereConditions.push(`price <= $${paramIndex++}`);
+      params.push(options.maxPrice);
+    }
+
+    // Add WHERE clause if we have conditions
+    if (whereConditions.length > 0) {
+      queryText += ` WHERE ${whereConditions.join(" AND ")}`;
+    }
+
+    // Sort products
+    if (options.sort) {
+      switch (options.sort) {
+        case "price_asc":
+          queryText += ` ORDER BY price ASC`;
+          break;
+        case "price_desc":
+          queryText += ` ORDER BY price DESC`;
+          break;
+        case "name_asc":
+          queryText += ` ORDER BY name ASC`;
+          break;
+        case "name_desc":
+          queryText += ` ORDER BY name DESC`;
+          break;
+        case "newest":
+          queryText += ` ORDER BY created_at DESC`;
+          break;
+        case "rating":
+          queryText += ` ORDER BY rating DESC`;
+          break;
+        default:
+          queryText += ` ORDER BY id ASC`;
+      }
+    } else {
+      // Default sort by id
+      queryText += ` ORDER BY id ASC`;
+    }
+
+    // Apply pagination
+    if (options.limit !== undefined) {
+      queryText += ` LIMIT $${paramIndex++}`;
+      params.push(options.limit);
+
+      if (options.offset !== undefined) {
+        queryText += ` OFFSET $${paramIndex++}`;
+        params.push(options.offset);
+      }
+    }
+
+    const { rows } = await pool.query(queryText, params);
+
+    // Parse images which are stored as JSON string in database
+    return rows.map((row: any) => {
+      if (row.images && typeof row.images === "string") {
+        try {
+          row.images = JSON.parse(row.images);
+        } catch (error) {
+          console.error("Error parsing product images:", error);
+          row.images = null;
+        }
+      }
+      return row;
+    });
+  }
+
+  // Order operations
+  async getOrders(userId?: number): Promise<Order[]> {
+    let query = db.select().from(orders);
+
+    if (userId !== undefined) {
+      query = query.where(eq(orders.userId, userId));
+    }
+
+    return query.orderBy(desc(orders.createdAt));
+  }
+
+  async getOrder(id: number): Promise<Order | undefined> {
+    const [order] = await db.select().from(orders).where(eq(orders.id, id));
+    return order || undefined;
+  }
+
+  async createOrder(insertOrder: InsertOrder): Promise<Order> {
+    const [order] = await db.insert(orders).values(insertOrder).returning();
+    return order;
+  }
+
+  async updateOrder(
+    id: number,
+    orderData: Partial<Order>,
+  ): Promise<Order | undefined> {
+    const [order] = await db
+      .update(orders)
+      .set(orderData)
+      .where(eq(orders.id, id))
+      .returning();
+    return order || undefined;
+  }
+
+  // OrderItem operations
+  async getOrderItems(orderId: number): Promise<OrderItem[]> {
+    return db.select().from(orderItems).where(eq(orderItems.orderId, orderId));
+  }
+
+  async createOrderItem(insertOrderItem: InsertOrderItem): Promise<OrderItem> {
+    const [orderItem] = await db
+      .insert(orderItems)
+      .values(insertOrderItem)
+      .returning();
+    return orderItem;
+  }
+
+  // Review operations
+  async getReviews(productId?: number): Promise<Review[]> {
+    let query = db.select().from(reviews);
+
+    if (productId !== undefined) {
+      query = query.where(eq(reviews.productId, productId));
+    }
+
+    return query.orderBy(desc(reviews.createdAt));
+  }
+
+  async createReview(insertReview: InsertReview): Promise<Review> {
+    const [review] = await db.insert(reviews).values(insertReview).returning();
+    return review;
+  }
+
+  // Wishlist operations
+  async getWishlistItems(userId: number): Promise<Wishlist[]> {
+    return db.select().from(wishlists).where(eq(wishlists.userId, userId));
+  }
+
+  async createWishlistItem(insertWishlist: InsertWishlist): Promise<Wishlist> {
+    const [wishlistItem] = await db
+      .insert(wishlists)
+      .values(insertWishlist)
+      .returning();
+    return wishlistItem;
+  }
+
+  async deleteWishlistItem(
+    userId: number,
+    productId: number,
+  ): Promise<boolean> {
+    const result = await db
+      .delete(wishlists)
+      .where(
+        and(eq(wishlists.userId, userId), eq(wishlists.productId, productId)),
+      );
+    return result.rowCount > 0;
+  }
+
+  // Cart operations
+  async getCart(
+    userId: number | null,
+    sessionId: string | null,
+  ): Promise<Cart | undefined> {
+    if (!userId && !sessionId) {
+      throw new Error("Either userId or sessionId must be provided");
+    }
+
+    let query = db.select().from(carts);
+
+    if (userId) {
+      query = query.where(eq(carts.userId, userId));
+    } else if (sessionId) {
+      query = query.where(eq(carts.sessionId, sessionId));
+    }
+
+    const [cart] = await query;
+    return cart || undefined;
+  }
+
+  async createCart(insertCart: InsertCart): Promise<Cart> {
+    const [cart] = await db.insert(carts).values(insertCart).returning();
+    return cart;
+  }
+
+  // CartItem operations
+  async getCartItems(cartId: number): Promise<CartItem[]> {
+    return db.select().from(cartItems).where(eq(cartItems.cartId, cartId));
+  }
+
+  async addCartItem(insertCartItem: InsertCartItem): Promise<CartItem> {
+    if (!insertCartItem.quantity) {
+      insertCartItem.quantity = 1;
+    }
+
+    const [cartItem] = await db
+      .insert(cartItems)
+      .values(insertCartItem)
+      .returning();
+    return cartItem;
+  }
+
+  async updateCartItem(
+    id: number,
+    quantity: number,
+  ): Promise<CartItem | undefined> {
+    const [cartItem] = await db
+      .update(cartItems)
+      .set({ quantity })
+      .where(eq(cartItems.id, id))
+      .returning();
+    return cartItem || undefined;
+  }
+
+  async deleteCartItem(id: number): Promise<boolean> {
+    const result = await db.delete(cartItems).where(eq(cartItems.id, id));
+    return result.rowCount > 0;
+  }
+
+  async clearCart(cartId: number): Promise<boolean> {
+    const result = await db
+      .delete(cartItems)
+      .where(eq(cartItems.cartId, cartId));
+    return result.rowCount > 0;
+  }
+}
+
+// Change to use the database storage
+export const storage = new DatabaseStorage();
